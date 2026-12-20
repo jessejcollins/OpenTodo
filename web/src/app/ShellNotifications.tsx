@@ -4,16 +4,20 @@
 // shows a notification through the shell and reports what the shell answered.
 import { useEffect, useState } from 'react'
 import { Badge, Button, Notice, SettingRow, SettingsSection, Switch } from '../ui'
+import { useEncryption } from '../lib/e2ee'
 import { t } from '../lib/i18n'
 import { has, openAlarmSettings, shell, testNotification, type ShellPermission } from '../lib/shell'
-import { publishReminders, setShellNotifications, setShellTitles, shellNotificationsEnabled, shellTitlesEnabled } from '../lib/shellPublish'
+import { publishReminders, setShellNotifications, shellNotificationsEnabled } from '../lib/shellPublish'
 import { disableShellPush, enableShellPush, shellPushState, type ShellPushReason, type ShellPushView } from '../lib/shellPush'
+import { setShellTitles, shellTitles } from '../lib/shellTitles'
 import { cardCopy, noticeCopy, rowCopy } from '../lib/settingsCopy'
 import { useAction } from '../lib/useAction'
 
 export interface ShellNotificationsState {
   enabled: boolean
   includeContent: boolean
+  /** The account is end-to-end encrypted: `includeContent` is its own switch (encrypted-reminder-titles). */
+  encrypted: boolean
   permission: ShellPermission | null
 }
 
@@ -39,17 +43,21 @@ export function ShellNotifications() {
   const [push, setPush] = useState<ShellPushView | null>(null)
   const readPush = () => (has('push') ? shellPushState().then(setPush, () => undefined) : Promise.resolve())
 
+  // Encryption turned on or off while the card is open changes which titles switch the account has.
+  const { enabled: encrypted } = useEncryption()
+
   useEffect(() => {
+    let live = true
     // What the phone allows now (shell-reminders-on D3): the notice shows while exact alarms are refused,
     // and goes once the user allowed them and came back.
-    const read = () => void Promise.all([publishReminders().catch(() => null), shellNotificationsEnabled(), shellTitlesEnabled()])
-      .then(([permission, enabled, includeContent]) => setState({ enabled, includeContent, permission: enabled ? permission : null }))
+    const read = () => void Promise.all([publishReminders().catch(() => null), shellNotificationsEnabled(), shellTitles()])
+      .then(([permission, enabled, titles]) => { if (live) setState({ enabled, includeContent: titles.on, encrypted: titles.encrypted, permission: enabled ? permission : null }) })
     read()
     void readPush()
     const onVisible = () => { if (document.visibilityState === 'visible') { read(); void readPush() } }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
+    return () => { live = false; document.removeEventListener('visibilitychange', onVisible) }
+  }, [encrypted])
   const ios = shell()?.platform === 'ios'
 
   const enable = (on: boolean) => state && run(async () => {
@@ -71,7 +79,7 @@ export function ShellNotifications() {
     await readPush()
   })
   const includeContent = (on: boolean) => state && run(async () => {
-    await setShellTitles(on)
+    await setShellTitles({ encrypted: state.encrypted, on })
     setState({ ...state, includeContent: on })
   })
   const test = () => run(async () => {
@@ -103,6 +111,8 @@ export function ShellNotificationsView({ state: s, busy, message, ios = false, p
   onIncludeContent: (on: boolean) => void
   onTest: () => void
 }) {
+  // An account has one titles switch, an encrypted one its own (encrypted-reminder-titles D2).
+  const titles = rowCopy('notifications', s?.encrypted ? 'shellEncryptedTitles' : 'shellTitles')
   return (
     <SettingsSection {...cardCopy('notifications')}>
       {!s ? (
@@ -123,8 +133,8 @@ export function ShellNotificationsView({ state: s, busy, message, ios = false, p
               {onAllowAlarms && <div className="pt-2"><Button size="sm" onClick={onAllowAlarms}>{t('Allow')}</Button></div>}
             </Notice>
           )}
-          <SettingRow {...rowCopy('notifications', 'shellTitles')}
-            control={<Switch checked={s.includeContent} disabled={busy} onChange={onIncludeContent} label={t('Include task titles')} hideLabel />} />
+          <SettingRow {...titles}
+            control={<Switch checked={s.includeContent} disabled={busy} onChange={onIncludeContent} label={titles.label} hideLabel />} />
           {push?.offered && (push.available
             ? <SettingRow {...rowCopy('notifications', 'shellPush')}
                 control={<Switch checked={push.enabled} disabled={busy || !s.enabled} onChange={(on) => onPush?.(on)} label={rowCopy('notifications', 'shellPush').label} hideLabel />} />

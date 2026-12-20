@@ -16,10 +16,11 @@ import { blockedMap } from './dependencies'
 import { inboxTasks } from './inbox'
 import { defaultListDisplay, listDisplayOf, type ListDisplay } from './listDisplay'
 import { deadlineDatesOn } from './deadlineDates'
-import { encryptionSnapshot, onEncryptionChange } from './e2ee'
+import { encryptionSnapshot, isLocked, onEncryptionChange } from './e2ee'
 import { publishGeofences } from './geofences'
 import { has, publishWidget, scheduleReminders, shell, shellVisible, withdrawReminders, type ShellPermission, type ShellReminder, type ShellReminderWithdrawal, type ShellWidgetData, type ShellWidgetDetails } from './shell'
 import type { ShellWidgetUpcomingRow } from '../generated/bridge'
+import { shellTitlesEnabled } from './shellTitles'
 import { dayOrder, upcomingDayOrder, type DayOrderInput } from './listGroups'
 import { projectedOccurrences, projectionsByDate, type Projection } from './occurrences'
 import { planSeries } from './plan'
@@ -48,8 +49,6 @@ import { readWorkspaceState, type WorkspaceState } from './workspaces'
 export const META_SHELL_NOTIFICATIONS = 'shell:notifications'
 /** Set when the switch was turned off automatically on a refused permission, not by the user, so a later grant can turn it back on (recheckShellNotifications). */
 export const META_SHELL_NOTIF_AUTO_OFF = 'shell:notificationsAutoOff'
-/** Shared with web push: whether notifications carry task titles. */
-const META_INCLUDE = 'push:includeContent'
 /** Set once the device was told that exact alarms are refused (shell-reminders-on D3). */
 export const META_EXACT_NOTICED = 'shell:exactNoticed'
 /** Dispatched on `window` whenever a hand-over from the visible app answers `exact-denied`; app/shellExactNotice.ts says it once per device. */
@@ -63,7 +62,7 @@ const DEBOUNCE_MS = 500
  * The reminders the shell should schedule: live, not dismissed, firing in the next 7
  * days, on an open task outside any trashed or archived project (OpenSpec `reminders`).
  */
-export function shellReminders(reminders: readonly Reminder[], tasks: readonly Task[], now: number, opts: { titles: boolean; encrypted: boolean; away?: string; silent?: boolean }, projects: readonly ProjectLink[] = []): ShellReminder[] {
+export function shellReminders(reminders: readonly Reminder[], tasks: readonly Task[], now: number, opts: { titles: boolean; away?: string; silent?: boolean }, projects: readonly ProjectLink[] = []): ShellReminder[] {
   const byId = new Map(tasks.map((task) => [task.id, task]))
   const projectById = new Map(projects.map((p) => [p.id, p]))
   const out: ShellReminder[] = []
@@ -79,7 +78,7 @@ export function shellReminders(reminders: readonly Reminder[], tasks: readonly T
     if (!task || task.deleted_at || task.completed_at) continue
     if (inQuietProject(task.project_id, projectById)) continue
     const item: ShellReminder = { id: r.id, taskId: r.task_id, fireAt: r.fire_at }
-    if (opts.titles && !opts.encrypted) {
+    if (opts.titles) {
       if (task.title) item.title = task.title
       // The body as of the firing day; a habit's tiny version first (push-due-date D4).
       const due = reminderBody(task, r.fire_at)
@@ -432,22 +431,6 @@ export function shellCompleted(tasks: readonly Task[], projects: readonly StatPr
   return locked ? { today: days[days.length - 1].done } : { today: days[days.length - 1].done, days }
 }
 
-/**
- * Whether the shell's notifications carry task titles on this device. On until the
- * user turns it off (shell-reminders-on D1); a browser's web push reads the same key
- * with its own default of off (lib/push.ts).
- */
-export async function shellTitlesEnabled(): Promise<boolean> {
-  return getMeta<boolean>(META_INCLUDE, true)
-}
-
-/** Sets whether notifications carry task titles; the publisher re-sends the schedule. */
-export async function setShellTitles(on: boolean): Promise<void> {
-  await setMeta(META_INCLUDE, on)
-  // A push subscription carries the option too (shell-push D6).
-  if (has('push')) void import('./shellPush').then((m) => m.syncShellPush()).catch(() => undefined)
-}
-
 /** Whether the device's notifications go through the shell: on until the user turns it off (shell-reminders-on D1). */
 export async function shellNotificationsEnabled(): Promise<boolean> {
   return getMeta<boolean>(META_SHELL_NOTIFICATIONS, true)
@@ -507,12 +490,10 @@ export async function recheckShellNotifications(): Promise<void> {
  * refusal turns the setting off, and refused exact alarms are announced.
  */
 export async function publishReminders(now = Date.now()): Promise<ShellPermission | null> {
-  const enc = encryptionSnapshot()
-  const on = await shellNotificationsEnabled()
-  if (!on || (enc.enabled && !enc.unlocked)) return scheduleReminders([])
+  if (!(await shellNotificationsEnabled()) || (await isLocked())) return scheduleReminders([])
   const [reminders, tasks, projects, titles, prefs] = await Promise.all([db.reminders.toArray(), db.tasks.toArray(), db.projects.toArray(), shellTitlesEnabled(), db.userPrefs.get('me')])
   // A kept subtask fires no reminder (keep-open-subtasks D3).
-  const list = shellReminders(reminders, withoutKept(tasks), now, { titles, encrypted: enc.enabled, away: prefs?.away, silent: !reminderSoundOn(prefs) }, projects)
+  const list = shellReminders(reminders, withoutKept(tasks), now, { titles, away: prefs?.away, silent: !reminderSoundOn(prefs) }, projects)
   const permission = await scheduleReminders(list)
   // ios-withdraw-reminders D4: with every hand-over, so a completion synced in either run closes its notifications.
   if (has('withdraw-reminders')) withdrawReminders(shellWithdrawals(reminders, tasks, now))

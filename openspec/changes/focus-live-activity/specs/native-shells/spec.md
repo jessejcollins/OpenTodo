@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The running Focus session outside the app
-A shell with the `focus` capability SHALL offer `publishFocus(json)`, and SHALL show the last state the web app published while the app is in the background or the phone is locked. The state holds whether a session runs, is paused, is done or none runs; the phase and break kind; the cycle position; the time accumulated before the current stretch; since when the current stretch runs; the planned end of a timed phase; and the task's title only when the device's "include task titles" option is on and the account is not encrypted.
+A shell with the `focus` capability SHALL offer `publishFocus(json)`, and SHALL show the last state the web app published while the app is in the background or the phone is locked. The state holds whether a session runs, is paused, is done or none runs; the phase and break kind; the cycle position; the time accumulated before the current stretch; since when the current stretch runs; the planned end of a timed phase; and the task's title only when the device's "include task titles" option is on, or, on an encrypted account, its switch for that: "Task titles in notifications on an encrypted account".
 
 The iOS shell SHALL show a Live Activity on the lock screen and in the Dynamic Island. The Android shell SHALL show an ongoing notification on a "Focus" channel of low importance. Both SHALL show the title (or "Focus session"), the phase ("Work · 2 of 4", "Short break", "Paused") and a clock the system advances by itself: counting down to the planned end for a timed phase, up for Flowtime, and frozen while paused. A tap SHALL open `/focus`. A **Pause** or **Resume** action SHALL open the app at `/focus?action=pause` or `/focus?action=resume`.
 
@@ -20,7 +20,7 @@ When the planned end passes without a new publication, the shell SHALL show the 
 - **THEN** an ongoing notification shows the title and a clock counting up, without the app running
 
 #### Scenario: Encrypted account
-- **WHEN** the account uses end-to-end encryption and a session runs
+- **WHEN** the account uses end-to-end encryption, task titles were not turned on for it on the device, and a session runs
 - **THEN** the activity and the notification read "Focus session" and no title was handed to the shell
 
 #### Scenario: Ended while the app sleeps

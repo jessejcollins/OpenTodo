@@ -241,4 +241,12 @@ object UnifiedPush {
             else -> null
         }
     }
+
+    /**
+     * A pushed reminder as it is shown. A push has no due text, and no title on an encrypted
+     * account: both come from the same reminder in the phone's schedule, which has them only
+     * while titles are on (push-due-date D4, encrypted-reminder-titles D4).
+     */
+    fun shown(pushed: ShellReminder, scheduled: ShellReminder?): ShellReminder =
+        pushed.copy(title = pushed.title ?: scheduled?.title, due = scheduled?.due)
 }

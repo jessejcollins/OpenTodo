@@ -419,7 +419,9 @@ export const SETTINGS_COPY = {
       routine: { label: msg('Routine notices') },
       // A native shell's rows (native-shells): no push service, the app schedules reminders.
       shell: { label: msg('Notifications through the app'), description: msg('Reminders are scheduled on this phone and shown without a push service.') },
-      shellTitles: { label: msg('Include task titles'), description: msg('Off: reminders read "Reminder" until you open the app. Never with encryption.') },
+      shellTitles: { label: msg('Include task titles'), description: msg('Off: reminders read "Reminder" until you open the app.') },
+      // encrypted-reminder-titles: an encrypted account's own switch, in the place of shellTitles.
+      shellEncryptedTitles: { label: msg('Show decrypted task titles'), description: msg('When on, reminders name the task. The lock screen can show it.'), keywords: ['encryption', 'encrypted'] },
       // shell-push: the Android app as a push subscriber through the user's UnifiedPush app.
       shellPush: { label: msg('Deliver instantly through UnifiedPush') },
     },

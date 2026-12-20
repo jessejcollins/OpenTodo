@@ -30,7 +30,7 @@ import { LIST_READY } from '../lib/perfMarks'
 import { useProjects, useUserPrefsRow } from '../lib/localData'
 import { shell } from '../lib/shell'
 import { openShellChannel, resetShellChannel, type ShellChannel } from '../lib/shellChannel'
-import { shellTitlesEnabled } from '../lib/shellPublish'
+import { includeTitles } from '../lib/shellTitles'
 import { nativeTheme, probeRoles } from '../lib/theme/nativeRoles'
 import { frameActions, setFrameOut, setFrameState } from './nativeFrame'
 import { routeDepth } from './pageTransition'
@@ -51,7 +51,7 @@ export function useShellCounts(): ShellCounts | null {
   const [titles, setTitles] = useState(false)
   useEffect(() => {
     let on = true
-    void shellTitlesEnabled().then((v) => { if (on) setTitles(v) })
+    void includeTitles().then((v) => { if (on) setTitles(v) })
     return () => { on = false }
   }, [])
   const [minute, setMinute] = useState(() => Date.now())

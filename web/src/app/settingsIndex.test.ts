@@ -1,5 +1,8 @@
+// @vitest-environment happy-dom
 // Generated settings index & ranking tests (OpenSpec change settings-rethink).
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { publishEncryption } from '../lib/e2ee'
+import type { OpenTodoShell } from '../lib/shell'
 import { SETTINGS_COPY, SETTINGS_SEARCH_SUGGESTIONS, type CardCopyEntry, type SettingsCopyId } from '../lib/settingsCopy'
 import type { User } from '../lib/types'
 import { CARD_LOCATIONS, searchSettingsRanked, visibleEntries } from './settingsIndex'
@@ -23,6 +26,16 @@ export function indexProblems(entries = visibleEntries(owner)): string[] {
   return problems
 }
 
+/** The apps on an encrypted account, the one place with "Show decrypted task titles" (encrypted-reminder-titles). */
+function inApp(encrypted: boolean) {
+  window.opentodoShell = { bridge: 1, platform: 'android', app: '1.24.0', capabilities: ['reminders'] } as OpenTodoShell
+  publishEncryption({ enabled: encrypted, unlocked: encrypted })
+}
+afterEach(() => {
+  delete window.opentodoShell
+  publishEncryption({ enabled: false, unlocked: false })
+})
+
 describe('generated settings index', () => {
   it('maps every SETTINGS_COPY card and has a valid section, page and anchor for every entry', () => {
     for (const id of Object.keys(SETTINGS_COPY) as SettingsCopyId[]) {
@@ -39,6 +52,7 @@ describe('generated settings index', () => {
   })
 
   it('finds every settings copy row by its label', () => {
+    inApp(true)
     for (const [id, raw] of Object.entries(SETTINGS_COPY)) {
       const loc = CARD_LOCATIONS[id as SettingsCopyId]
       if (!loc || loc.hosted === 'only') continue
@@ -51,6 +65,17 @@ describe('generated settings index', () => {
         ).toBe(true)
       }
     }
+  })
+
+  it('lists the titles switch of an encrypted account only there, and only in the apps', () => {
+    const found = () => searchSettingsRanked('decrypted task titles', member).map((h) => `${h.path} › ${h.entry.label}`)
+    expect(found()).toEqual([])
+    publishEncryption({ enabled: true, unlocked: true })
+    expect(found(), 'a browser names the task anyway').toEqual([])
+    inApp(false)
+    expect(found()).toEqual([])
+    inApp(true)
+    expect(found()).toEqual(['Notifications › Push notifications › Show decrypted task titles'])
   })
 
   it('matches every empty-state suggestion to at least one row', () => {
