@@ -323,6 +323,18 @@ class UnifiedPushTest {
         assertEquals(200, long.reminder.title!!.length)
     }
 
+    @Test fun aPushedReminderTakesWhatItLacksFromTheSchedule() {
+        val pushed = ShellReminder("r1", "t1", 7L, null)
+        val scheduled = ShellReminder("r1", "t1", 7L, "Call the plumber", "Today 14:00")
+        // An encrypted account's push never has a title; the phone's schedule has it while titles are on.
+        assertEquals(scheduled, UnifiedPush.shown(pushed, scheduled))
+        // The push's own title wins, and the due is always the schedule's.
+        assertEquals(scheduled.copy(title = "Call Ada"), UnifiedPush.shown(pushed.copy(title = "Call Ada"), scheduled))
+        // Titles off, or a reminder the phone does not have yet: none, so the generic text.
+        assertEquals(pushed, UnifiedPush.shown(pushed, pushed))
+        assertEquals(pushed, UnifiedPush.shown(pushed, null))
+    }
+
     @Test fun theServersTestPush() {
         assertEquals(UnifiedPush.Message.Test, message("""{"type":"test","testId":"abc","sentAt":1800000000000}"""))
     }
