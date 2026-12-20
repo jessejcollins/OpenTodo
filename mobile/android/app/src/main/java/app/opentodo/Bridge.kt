@@ -316,6 +316,7 @@ class Bridge(
          * The page side: `window.opentodoShell`, promise-returning methods over the message channel.
          * text-size D3: `textScale` is the system font scale, which the page applies to its root
          * font size (the web view's own text zoom stays at 100); a change recreates the activity.
+         * Every call goes through [LocalTitles], which adds the titles an encrypted account's reminders lack.
          */
         fun script(app: String, caps: List<String>, play: Boolean = false, textScale: Float = 1f): String = """
             (function () {
@@ -326,9 +327,10 @@ class Bridge(
                 var w = waiting[m.id]; if (w) { delete waiting[m.id]; w(m.result) }
               };
               function call(method, args) {
-                return new Promise(function (resolve) { var id = ++seq; waiting[id] = resolve; nat.postMessage(JSON.stringify({ id: id, method: method, args: args })) });
+                return new Promise(function (resolve) { var id = ++seq; waiting[id] = resolve; titled(method, args, function (a) { nat.postMessage(JSON.stringify({ id: id, method: method, args: a })) }) });
               }
-              function send(method, args) { nat.postMessage(JSON.stringify({ method: method, args: args })) }
+              function send(method, args) { titled(method, args, function (a) { nat.postMessage(JSON.stringify({ method: method, args: a })) }) }
+              ${LocalTitles.SCRIPT}
               window.opentodoShell = Object.freeze({
                 bridge: $VERSION, platform: 'android', app: ${JSONObject.quote(app)},${if (play) " store: 'play'," else ""}
                 capabilities: Object.freeze(${JSONArray(caps)}),
