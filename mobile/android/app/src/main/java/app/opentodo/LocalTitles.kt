@@ -17,13 +17,18 @@ object LocalTitles {
      */
     const val SCRIPT = """
               var TITLED = { scheduleReminders: 1, scheduleGeofences: 1, publishFocus: 1 };
-              var count = 0, open = 0, queue = {}, posted = {};
+              var count = 0, open = 0, queue = {}, posted = {}, closing = [];
 
               function titled(method, args, post) {
                 // The hidden run ends here and the page with it, so what is still being read goes out first.
-                if (method === 'backgroundDone' && open) {
-                  Promise.all(Object.keys(queue).map(function (m) { return queue[m] })).then(function () { post(args) });
+                if (method === 'backgroundDone' && (open || closing.length)) {
+                  Promise.all(Object.keys(queue).map(function (m) { return queue[m] }).concat(closing)).then(function () { post(args) });
                   return;
+                }
+                if (method === 'scheduleReminders') {
+                  var closed = new Promise(closeFinished);
+                  closing.push(closed);
+                  closed.then(function () { closing.splice(closing.indexOf(closed), 1) });
                 }
                 if (!TITLED[method]) return post(args);
                 var n = ++count, data, bare = [];

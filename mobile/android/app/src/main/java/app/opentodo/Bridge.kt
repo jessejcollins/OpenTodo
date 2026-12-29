@@ -152,6 +152,8 @@ class Bridge(
             "scheduleReminders" -> scheduleReminders(args.optString(0, "[]"), answer)
             // android-withdraw-without-push: from either run, with every hand-over of the schedule.
             "withdrawReminders" -> Notifier.withdraw(context, args.optString(0, "[]"))
+            // Only the page script asks ([FinishedReminders]); it is not part of window.opentodoShell.
+            "shownReminders" -> answer(JSONArray(Notifier.showing(context).map { JSONObject().put("id", it.reminderId).put("taskId", it.taskId).put("at", it.at).put("named", it.named) }))
             "scheduleGeofences" -> scheduleGeofences(args.optString(0, ""), answer)
             "testNotification" -> answer(Notifier.test(context))
             "clearWidgets" -> WidgetStore.clear(context)
@@ -353,7 +355,8 @@ class Bridge(
          * The page side: `window.opentodoShell`, promise-returning methods over the message channel.
          * text-size D3: `textScale` is the system font scale, which the page applies to its root
          * font size (the web view's own text zoom stays at 100); a change recreates the activity.
-         * Every call goes through [LocalTitles], which adds the titles an encrypted account's reminders lack.
+         * Every call goes through [LocalTitles], which adds the titles an encrypted account's reminders lack;
+         * each schedule also closes the notifications of finished tasks ([FinishedReminders]).
          */
         fun script(app: String, caps: List<String>, play: Boolean = false, textScale: Float = 1f): String = """
             (function () {
@@ -368,6 +371,7 @@ class Bridge(
               }
               function send(method, args) { titled(method, args, function (a) { nat.postMessage(JSON.stringify({ method: method, args: a })) }) }
               ${LocalTitles.SCRIPT}
+              ${FinishedReminders.SCRIPT}
               window.opentodoShell = Object.freeze({
                 bridge: $VERSION, platform: 'android', app: ${JSONObject.quote(app)},${if (play) " store: 'play'," else ""}
                 capabilities: Object.freeze(${JSONArray(caps)}),

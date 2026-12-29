@@ -373,6 +373,14 @@ object Notifier {
     fun firings(context: Context): List<Long> =
         shown(context).filterNot { it.sbn.notification.extras.getBoolean(EXTRA_LOCATION) }.map { it.sbn.notification.`when` }
 
+    /** A reminder notification on the screen: when it fired, and whether it names its task. */
+    class Showing(val reminderId: String, val taskId: String, val at: Long, val named: Boolean)
+
+    fun showing(context: Context): List<Showing> = shown(context).map {
+        val n = it.sbn.notification
+        Showing(it.reminderId, it.taskId, n.`when`, n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() != context.getString(R.string.reminder_generic))
+    }
+
     private fun shown(context: Context): List<Shown> {
         val active = try { context.getSystemService(NotificationManager::class.java).activeNotifications } catch (e: RuntimeException) { return emptyList() }
         return active.mapNotNull { sbn ->
